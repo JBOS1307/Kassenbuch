@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Kassenbuch – Wochenbudget</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1F2E22">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kassenbuch">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    --paper: #F3EDE0;
+    --ink: #1F2E22;
+    --ink-soft: #5B6B5E;
+    --line: #D8CFB8;
+    --good: #2F6B4F;
+    --good-bg: #E4EFE7;
+    --warn: #B23A2E;
+    --warn-bg: #F6E4E1;
+    --gold: #B8923A;
+    --card: #FFFFFF;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 24px 16px 60px;
+  }
+  .wrap { max-width: 480px; margin: 0 auto; }
+  h1 {
+    font-family: "Courier New", Courier, monospace;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin: 0 0 4px;
+  }
+  .subtitle { font-size: 13px; color: var(--ink-soft); margin: 0 0 20px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+  .label { font-size: 12px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 6px; }
+  .big-number {
+    font-family: "Courier New", Courier, monospace;
+    font-size: 34px;
+    font-weight: 700;
+    margin: 0 0 6px;
+  }
+  .status-text { font-size: 13px; margin: 0; }
+  .good { color: var(--good); }
+  .warn { color: var(--warn); }
+  .row-between { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  .day-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .day-cell {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 6px 2px; border: 1px solid var(--line); border-radius: 6px;
+    background: transparent; cursor: pointer; font: inherit;
+  }
+  .day-cell.selected { border-color: var(--gold); border-width: 2px; }
+  .day-cell.today { background: #FAF6EB; }
+  .bar-wrap { width: 100%; height: 36px; background: #EFE9DA; border-radius: 4px; display: flex; align-items: flex-end; overflow: hidden; }
+  .bar-fill { width: 100%; }
+  .day-label { font-size: 11px; color: var(--ink-soft); }
+  .day-label.today { color: var(--ink); font-weight: 700; }
+  input, button {
+    font: inherit;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    padding: 9px 10px;
+    background: #fff;
+    color: var(--ink);
+  }
+  input { width: 100%; }
+  button {
+    cursor: pointer;
+    background: var(--ink);
+    color: var(--paper);
+    border: none;
+    font-weight: 700;
+  }
+  button:active { opacity: 0.85; }
+  button.secondary {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    font-weight: 400;
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+  .expense-form { display: flex; gap: 8px; margin-bottom: 4px; }
+  .expense-form input#exp-amount { width: 100px; flex: none; }
+  .booking-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 0; border-bottom: 1px dashed var(--line);
+    font-size: 14px;
+  }
+  .booking-row:last-child { border-bottom: none; }
+  .booking-amount { font-family: "Courier New", Courier, monospace; margin-right: 10px; }
+  .del-btn {
+    background: transparent; border: none; color: var(--ink-soft);
+    font-size: 16px; padding: 2px 6px; cursor: pointer;
+  }
+  .empty-text { font-size: 13px; color: var(--ink-soft); margin: 0; }
+  #setup { display: none; }
+  #main { display: none; }
+  #history { display: none; }
+  .setup-hint { font-size: 12px; color: var(--ink-soft); margin: 6px 0 16px; }
+  .checkbox-row { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 18px; font-size: 13px; color: var(--ink-soft); }
+  .checkbox-row input { width: auto; margin-top: 2px; }
+  .history-row {
+    padding: 12px 0; border-bottom: 1px dashed var(--line);
+  }
+  .history-row:last-child { border-bottom: none; }
+  .history-top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+  .history-range { font-size: 13px; font-weight: 700; }
+  .history-amount { font-family: "Courier New", Courier, monospace; font-weight: 700; }
+  .history-detail { font-size: 12px; color: var(--ink-soft); margin: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kassenbuch</h1>
+  <p class="subtitle">Wochenbudget-Tracker</p>
+
+  <div id="setup">
+    <div class="card">
+      <p style="font-weight:700; margin:0 0 4px;">Wochenbudget einrichten</p>
+      <p class="subtitle" style="margin-bottom:14px;">Wie viel Geld habt ihr pro Woche frei zur Verfügung, nach Fixkosten und Sparen?</p>
+      <label class="label" for="setup-amount">Wochenbudget in Euro</label>
+      <input id="setup-amount" type="number" min="0" step="1" placeholder="210">
+      <p class="setup-hint" id="setup-hint"></p>
+      <label class="checkbox-row">
+        <input type="checkbox" id="setup-carry">
+        <span>Restbetrag (oder Überzug) am Wochenende automatisch in die neue Woche übernehmen, statt immer frisch zu starten.</span>
+      </label>
+      <button id="setup-save" style="width:100%;">Speichern</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <div class="row-between" style="align-items:center; margin-bottom:14px;">
+      <p class="subtitle" id="week-range" style="margin:0;"></p>
+      <div style="display:flex; gap:6px;">
+        <button class="secondary" id="open-history">Verlauf</button>
+        <button class="secondary" id="open-settings">Budget ändern</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="label">Restbudget diese Woche</p>
+      <p class="big-number" id="week-amount">-</p>
+      <p class="status-text" id="week-status" style="margin-bottom:10px;">-</p>
+      <div class="bar-wrap" style="height:10px;">
+        <div class="bar-fill" id="week-bar" style="height:100%; width:0%;"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row-between" style="margin-bottom:2px;">
+        <p class="label" style="margin:0;">Heute</p>
+        <p class="status-text" id="pace-status" style="font-weight:700;">-</p>
+      </div>
+      <p class="status-text" id="today-status" style="margin-bottom:12px;">-</p>
+      <div class="day-strip" id="day-strip"></div>
+    </div>
+
+    <div class="card">
+      <p class="label">Ausgabe buchen</p>
+      <div class="expense-form">
+        <input id="exp-amount" type="number" min="0" step="0.01" placeholder="12,50">
+        <input id="exp-note" type="text" placeholder="Notiz, z. B. Einkauf">
+      </div>
+      <button id="exp-add" style="width:100%;">Buchen</button>
+    </div>
+
+    <div class="card">
+      <p class="label" id="bookings-label">Heute gebucht</p>
+      <div id="bookings-list"></div>
+    </div>
+  </div>
+
+  <div id="history">
+    <div class="row-between" style="align-items:center; margin-bottom:14px;">
+      <p class="subtitle" style="margin:0;">Vergangene Wochen</p>
+      <button class="secondary" id="back-from-history">Zurück</button>
+    </div>
+    <div class="card">
+      <div id="history-list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var fmt = new Intl.NumberFormat('de-DE', {style:'currency', currency:'EUR'});
+  var dayNames = ['Mo','Di','Mi','Do','Fr','Sa','So'];
+
+  function getMonday(d){
+    var date = new Date(d);
+    var day = date.getDay();
+    var diff = (day === 0 ? -6 : 1) - day;
+    date.setDate(date.getDate() + diff);
+    date.setHours(0,0,0,0);
+    return date;
+  }
+  function isoDate(d){
+    var date = new Date(d);
+    var y = date.getFullYear();
+    var m = String(date.getMonth()+1).padStart(2,'0');
+    var dd = String(date.getDate()).padStart(2,'0');
+    return y + '-' + m + '-' + dd;
+  }
+  function shortDate(d){
+    return d.getDate() + '.' + (d.getMonth()+1) + '.';
+  }
+
+  var today = new Date();
+  var monday = getMonday(today);
+  var weekKey = isoDate(monday);
+  var todayKey = isoDate(today);
+  var weekDates = [];
+  for (var i=0;i<7;i++){
+    var dd = new Date(monday);
+    dd.setDate(monday.getDate()+i);
+    weekDates.push(dd);
+  }
+  var todayIndex = weekDates.findIndex(function(d){ return isoDate(d) === todayKey; });
+  var selectedDayIndex = todayIndex >= 0 ? todayIndex : 0;
+
+  var STORAGE_SETTINGS = 'kassenbuch_settings';
+  var STORAGE_WEEK_PREFIX = 'kassenbuch_week_';
+  var STORAGE_INDEX = 'kassenbuch_weeks_index';
+
+  var settings = null;
+  try {
+    var raw = localStorage.getItem(STORAGE_SETTINGS);
+    if (raw) settings = JSON.parse(raw);
+  } catch(e){ settings = null; }
+
+  function loadWeekRaw(key){
+    try {
+      var raw = localStorage.getItem(STORAGE_WEEK_PREFIX + key);
+      return raw ? JSON.parse(raw) : null;
+    } catch(e){ return null; }
+  }
+  function saveWeekRaw(key, data){
+    try { localStorage.setItem(STORAGE_WEEK_PREFIX + key, JSON.stringify(data)); } catch(e){}
+  }
+  function loadIndex(){
+    try {
+      var raw = localStorage.getItem(STORAGE_INDEX);
+      return raw ? JSON.parse(raw) : [];
+    } catch(e){ return []; }
+  }
+  function saveIndex(idx){
+    try { localStorage.setItem(STORAGE_INDEX, JSON.stringify(idx)); } catch(e){}
+  }
+  function addToIndex(key){
+    var idx = loadIndex();
+    if (idx.indexOf(key) === -1){
+      idx.push(key);
+      idx.sort();
+      saveIndex(idx);
+    }
+  }
+
+  var weekData;
+  var existingWeek = loadWeekRaw(weekKey);
+  if (existingWeek){
+    weekData = existingWeek;
+    if (typeof weekData.budget !== 'number'){
+      weekData.budget = settings ? settings.weeklyBudget : 0;
+    }
+  } else if (settings) {
+    var prevMonday = new Date(monday);
+    prevMonday.setDate(prevMonday.getDate() - 7);
+    var prevKey = isoDate(prevMonday);
+    var prevWeek = loadWeekRaw(prevKey);
+    var prevRemaining = 0;
+    if (prevWeek){
+      var prevBudget = (typeof prevWeek.budget === 'number') ? prevWeek.budget : settings.weeklyBudget;
+      var prevSpent = (prevWeek.expenses || []).reduce(function(s,e){ return s + e.amount; }, 0);
+      prevRemaining = prevBudget - prevSpent;
+    }
+    var startBudget = settings.weeklyBudget + (settings.carryOver && prevWeek ? prevRemaining : 0);
+    weekData = {budget: startBudget, expenses: []};
+    saveWeekRaw(weekKey, weekData);
+  } else {
+    weekData = {expenses: []};
+  }
+  addToIndex(weekKey);
+
+  var setupEl = document.getElementById('setup');
+  var mainEl = document.getElementById('main');
+  var historyEl = document.getElementById('history');
+
+  function dailyBudget(){
+    return weekData.budget ? weekData.budget / 7 : 0;
+  }
+  function spentOnDay(dateKey){
+    return weekData.expenses.filter(function(e){ return e.date === dateKey; })
+      .reduce(function(sum,e){ return sum + e.amount; }, 0);
+  }
+  function saveWeekData(){
+    saveWeekRaw(weekKey, weekData);
+  }
+
+  function render(){
+    if (!settings){
+      setupEl.style.display = 'block';
+      mainEl.style.display = 'none';
+      historyEl.style.display = 'none';
+      return;
+    }
+    setupEl.style.display = 'none';
+    historyEl.style.display = 'none';
+    mainEl.style.display = 'block';
+
+    document.getElementById('week-range').textContent =
+      shortDate(weekDates[0]) + ' – ' + shortDate(weekDates[6]) + ' · Wochenbudget ' + fmt.format(weekData.budget);
+
+    var db = dailyBudget();
+
+    var totalSpentWeek = weekDates.reduce(function(sum, d){ return sum + spentOnDay(isoDate(d)); }, 0);
+    var remainingWeek = weekData.budget - totalSpentWeek;
+    var weekAmountEl = document.getElementById('week-amount');
+    var weekStatusEl = document.getElementById('week-status');
+    var weekBarEl = document.getElementById('week-bar');
+    weekAmountEl.textContent = fmt.format(remainingWeek);
+    var usedPct = weekData.budget > 0 ? Math.min(totalSpentWeek / weekData.budget, 1) : 0;
+    weekBarEl.style.width = Math.round(usedPct * 100) + '%';
+    if (remainingWeek >= 0){
+      weekAmountEl.className = 'big-number good';
+      weekBarEl.style.background = 'var(--good)';
+      weekStatusEl.style.color = 'var(--ink-soft)';
+      weekStatusEl.textContent = fmt.format(totalSpentWeek) + ' von ' + fmt.format(weekData.budget) + ' ausgegeben';
+    } else {
+      weekAmountEl.className = 'big-number warn';
+      weekBarEl.style.background = 'var(--warn)';
+      weekStatusEl.style.color = 'var(--warn)';
+      weekStatusEl.textContent = fmt.format(Math.abs(remainingWeek)) + ' über dem Wochenbudget';
+    }
+
+    var spentToday = spentOnDay(todayKey);
+    var remainingToday = db - spentToday;
+    var statusEl = document.getElementById('today-status');
+    if (remainingToday >= 0){
+      statusEl.className = 'status-text';
+      statusEl.style.color = 'var(--ink-soft)';
+      statusEl.textContent = fmt.format(remainingToday) + ' von ' + fmt.format(db) + ' Tagesbudget noch übrig';
+    } else {
+      statusEl.className = 'status-text warn';
+      statusEl.textContent = fmt.format(Math.abs(remainingToday)) + ' über dem Tagesbudget';
+    }
+
+    var daysElapsed = todayIndex >= 0 ? todayIndex + 1 : 7;
+    var idealCumulative = db * daysElapsed;
+    var actualCumulative = 0;
+    weekDates.slice(0, daysElapsed).forEach(function(d){
+      actualCumulative += spentOnDay(isoDate(d));
+    });
+    var paceEl = document.getElementById('pace-status');
+    var diff = idealCumulative - actualCumulative;
+    if (diff >= 0){
+      paceEl.className = 'status-text good';
+      paceEl.style.fontWeight = '700';
+      paceEl.textContent = fmt.format(diff) + ' unter Plan';
+    } else {
+      paceEl.className = 'status-text warn';
+      paceEl.style.fontWeight = '700';
+      paceEl.textContent = fmt.format(Math.abs(diff)) + ' über Plan';
+    }
+
+    var stripEl = document.getElementById('day-strip');
+    stripEl.innerHTML = '';
+    weekDates.forEach(function(d, idx){
+      var key = isoDate(d);
+      var spent = spentOnDay(key);
+      var isFuture = idx > todayIndex && todayIndex >= 0;
+      var isToday = idx === todayIndex;
+      var ratio = db > 0 ? Math.min(spent / db, 1.4) : 0;
+      var barColor = '#EFE9DA';
+      if (!isFuture){
+        barColor = spent <= db ? 'var(--good)' : 'var(--warn)';
+      }
+      var cell = document.createElement('button');
+      cell.className = 'day-cell' + (idx===selectedDayIndex ? ' selected' : '') + (isToday ? ' today' : '');
+      cell.setAttribute('aria-label', dayNames[idx] + ' ' + shortDate(d));
+      var barWrap = document.createElement('div');
+      barWrap.className = 'bar-wrap';
+      var bar = document.createElement('div');
+      bar.className = 'bar-fill';
+      bar.style.height = Math.round((isFuture?0:Math.min(ratio,1))*100) + '%';
+      bar.style.background = barColor;
+      barWrap.appendChild(bar);
+      var label = document.createElement('span');
+      label.className = 'day-label' + (isToday ? ' today' : '');
+      label.textContent = dayNames[idx];
+      cell.appendChild(barWrap);
+      cell.appendChild(label);
+      cell.onclick = function(){ selectedDayIndex = idx; render(); };
+      stripEl.appendChild(cell);
+    });
+
+    var selKey = isoDate(weekDates[selectedDayIndex]);
+    var isSelToday = selKey === todayKey;
+    document.getElementById('bookings-label').textContent =
+      (isSelToday ? 'Heute gebucht' : dayNames[selectedDayIndex] + ', ' + shortDate(weekDates[selectedDayIndex]) + ' gebucht');
+
+    var listEl = document.getElementById('bookings-list');
+    listEl.innerHTML = '';
+    var dayExpenses = weekData.expenses.filter(function(e){ return e.date === selKey; }).slice().reverse();
+    if (dayExpenses.length === 0){
+      var empty = document.createElement('p');
+      empty.className = 'empty-text';
+      empty.textContent = 'Noch keine Buchung an diesem Tag.';
+      listEl.appendChild(empty);
+    } else {
+      dayExpenses.forEach(function(e){
+        var row = document.createElement('div');
+        row.className = 'booking-row';
+        var left = document.createElement('span');
+        left.textContent = e.note || 'Ausgabe';
+        var right = document.createElement('div');
+        right.style.display = 'flex';
+        right.style.alignItems = 'center';
+        var amt = document.createElement('span');
+        amt.className = 'booking-amount';
+        amt.textContent = fmt.format(e.amount);
+        var del = document.createElement('button');
+        del.className = 'del-btn';
+        del.setAttribute('aria-label', 'Buchung löschen');
+        del.textContent = '✕';
+        del.onclick = function(){ deleteExpense(e.id); };
+        right.appendChild(amt);
+        right.appendChild(del);
+        row.appendChild(left);
+        row.appendChild(right);
+        listEl.appendChild(row);
+      });
+    }
+  }
+
+  function deleteExpense(id){
+    weekData.expenses = weekData.expenses.filter(function(e){ return e.id !== id; });
+    saveWeekData();
+    render();
+  }
+
+  function addExpense(){
+    var amountInput = document.getElementById('exp-amount');
+    var noteInput = document.getElementById('exp-note');
+    var amount = parseFloat((amountInput.value || '').replace(',', '.'));
+    if (!amount || amount <= 0) return;
+    var note = noteInput.value.trim();
+    weekData.expenses.push({
+      id: Date.now() + '-' + Math.random().toString(36).slice(2,7),
+      date: isoDate(weekDates[selectedDayIndex]),
+      amount: amount,
+      note: note
+    });
+    amountInput.value = '';
+    noteInput.value = '';
+    saveWeekData();
+    render();
+  }
+
+  document.getElementById('exp-add').onclick = addExpense;
+  document.getElementById('exp-amount').addEventListener('keydown', function(ev){ if (ev.key === 'Enter') addExpense(); });
+  document.getElementById('exp-note').addEventListener('keydown', function(ev){ if (ev.key === 'Enter') addExpense(); });
+
+  function showSetup(){
+    setupEl.style.display = 'block';
+    mainEl.style.display = 'none';
+    historyEl.style.display = 'none';
+    document.getElementById('setup-amount').value = settings ? settings.weeklyBudget : '';
+    document.getElementById('setup-carry').checked = settings ? !!settings.carryOver : false;
+    updateSetupHint();
+  }
+  document.getElementById('open-settings').onclick = showSetup;
+
+  function updateSetupHint(){
+    var val = parseFloat(document.getElementById('setup-amount').value);
+    var hint = document.getElementById('setup-hint');
+    hint.textContent = (val && val > 0) ? ('Entspricht ' + fmt.format(val/7) + ' pro Tag.') : '';
+  }
+  document.getElementById('setup-amount').addEventListener('input', updateSetupHint);
+
+  document.getElementById('setup-save').onclick = function(){
+    var val = parseFloat(document.getElementById('setup-amount').value);
+    if (!val || val <= 0) return;
+    var carry = document.getElementById('setup-carry').checked;
+    settings = {weeklyBudget: val, carryOver: carry};
+    try { localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(settings)); } catch(e){}
+    weekData.budget = val;
+    saveWeekData();
+    render();
+  };
+
+  function renderHistory(){
+    var listEl = document.getElementById('history-list');
+    listEl.innerHTML = '';
+    var idx = loadIndex().filter(function(k){ return k !== weekKey; }).sort().reverse();
+    if (idx.length === 0){
+      var empty = document.createElement('p');
+      empty.className = 'empty-text';
+      empty.textContent = 'Noch keine vergangenen Wochen.';
+      listEl.appendChild(empty);
+      return;
+    }
+    idx.forEach(function(key){
+      var data = loadWeekRaw(key);
+      if (!data) return;
+      var startD = new Date(key);
+      var endD = new Date(key);
+      endD.setDate(endD.getDate() + 6);
+      var budget = (typeof data.budget === 'number') ? data.budget : (settings ? settings.weeklyBudget : 0);
+      var spent = (data.expenses || []).reduce(function(s,e){ return s + e.amount; }, 0);
+      var remaining = budget - spent;
+
+      var row = document.createElement('div');
+      row.className = 'history-row';
+      var top = document.createElement('div');
+      top.className = 'history-top';
+      var range = document.createElement('span');
+      range.className = 'history-range';
+      range.textContent = shortDate(startD) + ' – ' + shortDate(endD);
+      var amt = document.createElement('span');
+      amt.className = 'history-amount ' + (remaining >= 0 ? 'good' : 'warn');
+      amt.textContent = (remaining >= 0 ? '+' : '−') + fmt.format(Math.abs(remaining));
+      top.appendChild(range);
+      top.appendChild(amt);
+      var detail = document.createElement('p');
+      detail.className = 'history-detail';
+      detail.textContent = fmt.format(spent) + ' von ' + fmt.format(budget) + ' ausgegeben · ' + (data.expenses || []).length + ' Buchungen';
+      row.appendChild(top);
+      row.appendChild(detail);
+      listEl.appendChild(row);
+    });
+  }
+
+  document.getElementById('open-history').onclick = function(){
+    renderHistory();
+    historyEl.style.display = 'block';
+    mainEl.style.display = 'none';
+    setupEl.style.display = 'none';
+  };
+  document.getElementById('back-from-history').onclick = function(){
+    historyEl.style.display = 'none';
+    render();
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>
